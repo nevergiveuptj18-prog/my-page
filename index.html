@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f14" />
+  <title>Біг — лічильник кіл</title>
+
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#151b23;
+      --text:#f5f7fa;
+      --muted:#8f9bab;
+      --accent:#44d17a;
+      --accent-pressed:#35b866;
+      --danger:#ff3b30;
+      --border:rgba(255,255,255,.08);
+    }
+
+    *{
+      box-sizing:border-box;
+      -webkit-tap-highlight-color:transparent;
+    }
+
+    html,body{
+      margin:0;
+      min-height:100%;
+      background:var(--bg);
+      color:var(--text);
+      font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      overscroll-behavior:none;
+    }
+
+    body{ min-height:100dvh; }
+    button{ font:inherit; }
+
+    .app{
+      width:100%;
+      min-height:100dvh;
+      padding:
+        max(10px, env(safe-area-inset-top))
+        12px
+        max(14px, env(safe-area-inset-bottom));
+      display:flex;
+      flex-direction:column;
+      gap:9px;
+      overflow:hidden;
+    }
+
+    .warning-flash{
+      pointer-events:none;
+      position:fixed;
+      inset:0;
+      background:rgba(255,59,48,.52);
+      opacity:0;
+      z-index:999;
+    }
+
+    .warning-flash.active{
+      animation:warningFlash 1s ease-in-out;
+    }
+
+    @keyframes warningFlash{
+      0%{opacity:0}
+      18%{opacity:1}
+      100%{opacity:0}
+    }
+
+    /* Верхні елементи зменшені приблизно на 20% */
+    .topbar{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:9px;
+    }
+
+    .eyebrow{
+      margin:0 0 2px;
+      color:var(--muted);
+      font-size:10px;
+      font-weight:700;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+    }
+
+    h1{
+      margin:0;
+      font-size:18px;
+      line-height:1.1;
+    }
+
+    .sound-btn{
+      width:40px;
+      height:40px;
+      flex:0 0 40px;
+      border:1px solid var(--border);
+      border-radius:13px;
+      background:var(--panel);
+      color:var(--text);
+      display:grid;
+      place-items:center;
+      cursor:pointer;
+      font-size:18px;
+    }
+
+    .timer-card{
+      background:linear-gradient(180deg,var(--panel),#11171f);
+      border:1px solid var(--border);
+      border-radius:19px;
+      padding:12px;
+      text-align:center;
+    }
+
+    .timer-label{
+      color:var(--muted);
+      font-size:10px;
+      font-weight:700;
+      margin-bottom:3px;
+    }
+
+    #timer{
+      font-size:clamp(36px,11vw,56px);
+      line-height:1;
+      font-weight:800;
+      letter-spacing:-.05em;
+      font-variant-numeric:tabular-nums;
+    }
+
+    .stats{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:7px;
+    }
+
+    .stat{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:15px;
+      padding:10px;
+      min-height:67px;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+    }
+
+    .stat-label{
+      color:var(--muted);
+      font-size:10px;
+      font-weight:700;
+      margin-bottom:4px;
+    }
+
+    .stat-value{
+      font-size:22px;
+      line-height:1;
+      font-weight:800;
+      font-variant-numeric:tabular-nums;
+    }
+
+    .stat-value small{
+      color:var(--muted);
+      font-size:.48em;
+      font-weight:700;
+      margin-left:3px;
+    }
+
+    .lap-section{
+      flex:1;
+      min-height:250px;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:9px;
+    }
+
+    #lapButton{
+      width:min(58vw,235px);
+      aspect-ratio:1/1;
+      border:none;
+      border-radius:50%;
+      background:var(--accent);
+      color:#06140b;
+      box-shadow:
+        0 14px 38px rgba(68,209,122,.20),
+        inset 0 -6px 16px rgba(0,0,0,.12);
+      display:grid;
+      place-items:center;
+      font-size:min(25vw,120px);
+      font-weight:300;
+      line-height:1;
+      cursor:pointer;
+      touch-action:manipulation;
+      transition:transform .08s ease,background .08s ease,opacity .15s ease;
+    }
+
+    #lapButton:active:not(:disabled){
+      transform:scale(.965);
+      background:var(--accent-pressed);
+    }
+
+    #lapButton:disabled{
+      opacity:.25;
+      cursor:default;
+    }
+
+    .lap-caption{
+      text-align:center;
+    }
+
+    #lapText{
+      font-size:19px;
+      font-weight:800;
+    }
+
+    #currentLapTime{
+      margin-top:3px;
+      color:var(--muted);
+      font-size:14px;
+      font-variant-numeric:tabular-nums;
+    }
+
+    .controls{
+      display:grid;
+      grid-template-columns:1fr 1fr 1fr;
+      gap:7px;
+    }
+
+    .primary,
+    .secondary,
+    .pause{
+      min-height:47px;
+      border-radius:14px;
+      border:1px solid var(--border);
+      font-weight:800;
+      cursor:pointer;
+      touch-action:manipulation;
+      font-size:14px;
+    }
+
+    .primary{
+      background:var(--text);
+      color:#0b0f14;
+    }
+
+    .secondary{
+      background:var(--panel);
+      color:var(--text);
+    }
+
+    .pause{
+      background:#272f3b;
+      color:var(--text);
+    }
+
+    button:disabled{
+      opacity:.4;
+      cursor:default;
+    }
+
+    .history{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:10px;
+      max-height:145px;
+      overflow:auto;
+    }
+
+    .history-head{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      margin-bottom:6px;
+    }
+
+    .history-title{ font-weight:800; font-size:14px; }
+    .history-sub{ color:var(--muted); font-size:11px; }
+
+    .lap-row{
+      min-height:34px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      border-top:1px solid var(--border);
+      font-variant-numeric:tabular-nums;
+      font-size:13px;
+    }
+
+    .lap-row:first-of-type{ border-top:none; }
+    .lap-row span:first-child{ color:var(--muted); }
+    .lap-row strong{ font-size:14px; }
+
+    .empty{
+      color:var(--muted);
+      font-size:12px;
+      text-align:center;
+      padding:5px 0;
+    }
+
+    .countdown-overlay{
+      position:fixed;
+      inset:0;
+      z-index:1000;
+      background:rgba(4,7,10,.94);
+      display:none;
+      place-items:center;
+      text-align:center;
+    }
+
+    .countdown-overlay.show{ display:grid; }
+
+    #countdownNumber{
+      font-size:42vw;
+      font-weight:900;
+      line-height:1;
+    }
+
+    .countdown-label{
+      margin-top:14px;
+      color:var(--muted);
+      font-size:18px;
+      font-weight:700;
+    }
+
+    @media (min-width:600px){
+      .app{
+        max-width:480px;
+        margin:0 auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="warning-flash" id="warningFlash"></div>
+
+  <div class="countdown-overlay" id="countdownOverlay">
+    <div>
+      <div id="countdownNumber">3</div>
+      <div class="countdown-label">Приготуйся</div>
+    </div>
+  </div>
+
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Коло 77 метрів</p>
+        <h1>Лічильник бігу</h1>
+      </div>
+
+      <button class="sound-btn" id="soundButton" aria-label="Звук">🔊</button>
+    </header>
+
+    <section class="timer-card">
+      <div class="timer-label">ЗАГАЛЬНИЙ ЧАС</div>
+      <div id="timer">00:00.0</div>
+    </section>
+
+    <section class="stats">
+      <div class="stat">
+        <div class="stat-label">КІЛ У ПОТОЧНОМУ КМ</div>
+        <div class="stat-value" id="lapsCount">0</div>
+      </div>
+
+      <div class="stat">
+        <div class="stat-label">МЕТРІВ У ПОТОЧНОМУ КМ</div>
+        <div class="stat-value"><span id="meters">0</span><small>м</small></div>
+      </div>
+
+      <div class="stat">
+        <div class="stat-label">ПОВНИХ КІЛОМЕТРІВ</div>
+        <div class="stat-value"><span id="kilometers">0</span><small>км</small></div>
+      </div>
+
+      <div class="stat">
+        <div class="stat-label">ОСТАННЄ КОЛО</div>
+        <div class="stat-value"><span id="lastLap">—</span><small id="lastLapUnit"></small></div>
+      </div>
+    </section>
+
+    <section class="lap-section">
+      <button id="lapButton" disabled aria-label="Додати коло">+</button>
+
+      <div class="lap-caption">
+        <div id="lapText">Натисни «Почати»</div>
+        <div id="currentLapTime">Поточне коло: 00:00.0</div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <button class="primary" id="startButton">Почати</button>
+      <button class="pause" id="pauseButton" disabled>Пауза</button>
+      <button class="secondary" id="finishButton" disabled>Завершити</button>
+    </section>
+
+    <section class="history">
+      <div class="history-head">
+        <div class="history-title">Кола</div>
+        <div class="history-sub" id="averageText">Середнє: —</div>
+      </div>
+
+      <div id="lapHistory">
+        <div class="empty">Ще немає зафіксованих кіл</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const LAP_DISTANCE_METERS = 77;
+    const LAPS_PER_KM = Math.ceil(1000 / LAP_DISTANCE_METERS); // 13 кіл
+    const WARNING_AFTER_SECONDS = 30;
+
+    let running = false;
+    let paused = false;
+    let soundEnabled = true;
+
+    let startTime = 0;
+    let lastLapTimestamp = 0;
+    let pauseStartedAt = 0;
+    let totalPausedTime = 0;
+    let lapPausedTime = 0;
+    let animationFrameId = null;
+
+    let lapsInCurrentKm = 0;
+    let fullKilometers = 0;
+    let allLapTimes = [];
+    let warnedThisLap = false;
+
+    let audioContext = null;
+    let voices = [];
+
+    const timerEl = document.getElementById("timer");
+    const lapsCountEl = document.getElementById("lapsCount");
+    const metersEl = document.getElementById("meters");
+    const kilometersEl = document.getElementById("kilometers");
+    const lastLapEl = document.getElementById("lastLap");
+    const lastLapUnitEl = document.getElementById("lastLapUnit");
+    const lapTextEl = document.getElementById("lapText");
+    const currentLapTimeEl = document.getElementById("currentLapTime");
+    const lapHistoryEl = document.getElementById("lapHistory");
+    const averageTextEl = document.getElementById("averageText");
+
+    const lapButton = document.getElementById("lapButton");
+    const startButton = document.getElementById("startButton");
+    const pauseButton = document.getElementById("pauseButton");
+    const finishButton = document.getElementById("finishButton");
+    const soundButton = document.getElementById("soundButton");
+
+    const warningFlash = document.getElementById("warningFlash");
+    const countdownOverlay = document.getElementById("countdownOverlay");
+    const countdownNumber = document.getElementById("countdownNumber");
+
+    function loadVoices(){
+      if ("speechSynthesis" in window){
+        voices = window.speechSynthesis.getVoices();
+      }
+    }
+
+    loadVoices();
+
+    if ("speechSynthesis" in window){
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    function formatStopwatch(ms){
+      const totalSeconds = Math.max(0, ms) / 1000;
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = Math.floor(totalSeconds % 60);
+      const tenths = Math.floor((totalSeconds * 10) % 10);
+
+      return (
+        String(minutes).padStart(2, "0") +
+        ":" +
+        String(seconds).padStart(2, "0") +
+        "." +
+        tenths
+      );
+    }
+
+    function formatLapSeconds(ms){
+      const seconds = ms / 1000;
+
+      if (seconds < 60){
+        return seconds.toFixed(1);
+      }
+
+      const min = Math.floor(seconds / 60);
+      const sec = (seconds % 60).toFixed(1).padStart(4, "0");
+      return `${min}:${sec}`;
+    }
+
+    function ensureAudio(){
+      if (!audioContext){
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx){
+          audioContext = new AudioCtx();
+        }
+      }
+
+      if (audioContext && audioContext.state === "suspended"){
+        audioContext.resume();
+      }
+    }
+
+    function beep(){
+      if (!soundEnabled) return;
+
+      ensureAudio();
+      if (!audioContext) return;
+
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+
+      osc.type = "sine";
+      osc.frequency.value = 880;
+
+      gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.35, audioContext.currentTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.25);
+
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.28);
+    }
+
+    function speakText(text){
+      if (!soundEnabled || !("speechSynthesis" in window)) return;
+
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "uk-UA";
+      utterance.rate = 1;
+      utterance.pitch = 1;
+      utterance.volume = 1;
+
+      const uaVoice =
+        voices.find(v => v.lang && v.lang.toLowerCase().startsWith("uk")) ||
+        voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ru")) ||
+        voices[0];
+
+      if (uaVoice){
+        utterance.voice = uaVoice;
+      }
+
+      setTimeout(() => {
+        window.speechSynthesis.speak(utterance);
+      }, 60);
+    }
+
+    function speakLap(ms){
+      const seconds = Math.round(ms / 1000);
+      speakText(`${seconds} секунд`);
+    }
+
+    function triggerWarning(){
+      if (warnedThisLap || paused) return;
+
+      warnedThisLap = true;
+
+      warningFlash.classList.remove("active");
+      void warningFlash.offsetWidth;
+      warningFlash.classList.add("active");
+
+      beep();
+
+      if ("vibrate" in navigator){
+        navigator.vibrate([160, 90, 160]);
+      }
+    }
+
+    function updateDistance(){
+      const metersCurrentKm = lapsInCurrentKm * LAP_DISTANCE_METERS;
+
+      lapsCountEl.textContent = lapsInCurrentKm;
+      metersEl.textContent = metersCurrentKm;
+      kilometersEl.textContent = fullKilometers;
+
+      if (lapsInCurrentKm === 0){
+        lapTextEl.textContent =
+          fullKilometers > 0
+            ? `Кілометр ${fullKilometers} завершено`
+            : "Перше коло";
+      } else {
+        lapTextEl.textContent = `Зараховано коло №${lapsInCurrentKm}`;
+      }
+    }
+
+    function updateHistory(){
+      if (allLapTimes.length === 0){
+        lapHistoryEl.innerHTML = '<div class="empty">Ще немає зафіксованих кіл</div>';
+        averageTextEl.textContent = "Середнє: —";
+        return;
+      }
+
+      lapHistoryEl.innerHTML = allLapTimes
+        .map((time, index) => `
+          <div class="lap-row">
+            <span>Коло ${index + 1}</span>
+            <strong>${formatLapSeconds(time)} с</strong>
+          </div>
+        `)
+        .reverse()
+        .join("");
+
+      const average =
+        allLapTimes.reduce((sum, x) => sum + x, 0) / allLapTimes.length;
+
+      averageTextEl.textContent =
+        `Середнє: ${formatLapSeconds(average)} с`;
+    }
+
+    function render(){
+      if (!running) return;
+
+      const now = performance.now();
+
+      if (paused){
+        animationFrameId = requestAnimationFrame(render);
+        return;
+      }
+
+      const totalElapsed = now - startTime - totalPausedTime;
+      const currentLapElapsed = now - lastLapTimestamp - lapPausedTime;
+
+      timerEl.textContent = formatStopwatch(totalElapsed);
+      currentLapTimeEl.textContent =
+        `Поточне коло: ${formatStopwatch(currentLapElapsed)}`;
+
+      if (
+        currentLapElapsed >= WARNING_AFTER_SECONDS * 1000 &&
+        !warnedThisLap
+      ){
+        triggerWarning();
+      }
+
+      animationFrameId = requestAnimationFrame(render);
+    }
+
+    async function startRun(){
+      if (running) return;
+
+      ensureAudio();
+
+      // На мобільних браузерах це "розблоковує" speechSynthesis після жесту користувача.
+      if ("speechSynthesis" in window){
+        const unlock = new SpeechSynthesisUtterance("");
+        window.speechSynthesis.speak(unlock);
+        window.speechSynthesis.cancel();
+      }
+
+      startButton.disabled = true;
+      countdownOverlay.classList.add("show");
+
+      for (const value of [3,2,1]){
+        countdownNumber.textContent = value;
+        beep();
+        await new Promise(resolve => setTimeout(resolve,1000));
+      }
+
+      countdownNumber.textContent = "СТАРТ";
+      beep();
+
+      await new Promise(resolve => setTimeout(resolve,450));
+
+      countdownOverlay.classList.remove("show");
+
+      lapsInCurrentKm = 0;
+      fullKilometers = 0;
+      allLapTimes = [];
+      warnedThisLap = false;
+      paused = false;
+      totalPausedTime = 0;
+      lapPausedTime = 0;
+
+      const now = performance.now();
+      startTime = now;
+      lastLapTimestamp = now;
+      running = true;
+
+      timerEl.textContent = "00:00.0";
+      currentLapTimeEl.textContent = "Поточне коло: 00:00.0";
+      lastLapEl.textContent = "—";
+      lastLapUnitEl.textContent = "";
+
+      lapButton.disabled = false;
+      pauseButton.disabled = false;
+      finishButton.disabled = false;
+
+      startButton.textContent = "Біг триває";
+      pauseButton.textContent = "Пауза";
+      lapTextEl.textContent = "Перше коло";
+
+      updateDistance();
+      updateHistory();
+
+      animationFrameId = requestAnimationFrame(render);
+    }
+
+    function addLap(){
+      if (!running || paused) return;
+
+      const now = performance.now();
+      const lapTime = now - lastLapTimestamp - lapPausedTime;
+
+      allLapTimes.push(lapTime);
+      lastLapTimestamp = now;
+      lapPausedTime = 0;
+      warnedThisLap = false;
+
+      lapsInCurrentKm += 1;
+
+      lastLapEl.textContent = formatLapSeconds(lapTime);
+      lastLapUnitEl.textContent = "с";
+
+      if (lapsInCurrentKm >= LAPS_PER_KM){
+        fullKilometers += 1;
+        lapsInCurrentKm = 0;
+        updateDistance();
+        speakText(`Кілометр ${fullKilometers}. ${Math.round(lapTime / 1000)} секунд`);
+      } else {
+        updateDistance();
+        speakLap(lapTime);
+      }
+
+      updateHistory();
+
+      if ("vibrate" in navigator){
+        navigator.vibrate(45);
+      }
+    }
+
+    function togglePause(){
+      if (!running) return;
+
+      if (!paused){
+        paused = true;
+        pauseStartedAt = performance.now();
+
+        lapButton.disabled = true;
+        pauseButton.textContent = "Продовжити";
+        currentLapTimeEl.textContent = "Пауза";
+      } else {
+        const now = performance.now();
+        const pauseDuration = now - pauseStartedAt;
+
+        totalPausedTime += pauseDuration;
+        lapPausedTime += pauseDuration;
+
+        paused = false;
+        lapButton.disabled = false;
+        pauseButton.textContent = "Пауза";
+      }
+    }
+
+    function finishRun(){
+      if (!running) return;
+
+      if (paused){
+        const now = performance.now();
+        const pauseDuration = now - pauseStartedAt;
+        totalPausedTime += pauseDuration;
+        lapPausedTime += pauseDuration;
+        paused = false;
+      }
+
+      running = false;
+
+      if (animationFrameId){
+        cancelAnimationFrame(animationFrameId);
+      }
+
+      const now = performance.now();
+      timerEl.textContent = formatStopwatch(now - startTime - totalPausedTime);
+      currentLapTimeEl.textContent = "Пробіжку завершено";
+
+      lapButton.disabled = true;
+      pauseButton.disabled = true;
+      finishButton.disabled = true;
+
+      startButton.disabled = false;
+      startButton.textContent = "Почати заново";
+
+      lapTextEl.textContent =
+        `Завершено: ${fullKilometers} км, ${lapsInCurrentKm} кіл`;
+    }
+
+    startButton.addEventListener("click", startRun);
+    lapButton.addEventListener("click", addLap);
+    pauseButton.addEventListener("click", togglePause);
+    finishButton.addEventListener("click", finishRun);
+
+    soundButton.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundButton.textContent = soundEnabled ? "🔊" : "🔇";
+
+      if (!soundEnabled && "speechSynthesis" in window){
+        window.speechSynthesis.cancel();
+      }
+
+      if (soundEnabled){
+        ensureAudio();
+        beep();
+        speakText("Звук увімкнено");
+      }
+    });
+
+    let lastTouchEnd = 0;
+    document.addEventListener("touchend", function(event){
+      const now = Date.now();
+
+      if (now - lastTouchEnd <= 300){
+        event.preventDefault();
+      }
+
+      lastTouchEnd = now;
+    }, { passive:false });
+
+    updateDistance();
+  </script>
+</body>
+</html>
